@@ -10,32 +10,18 @@ connections that look like attacks.
 ## Overview
 
 Checking thousands of network connections by hand is not practical.
-<<<<<<< HEAD
 This project trains an autoencoder on normal traffic only. When a
 connection is very different from what it learned, the model flags
 it. A scikit-learn gradient boosting classifier trained on labeled
 attacks is used as a baseline for comparison.
-=======
-This project will train an autoencoder on normal traffic only, so
-that connections very different from normal get flagged. An XGBoost
-classifier trained on labeled attacks will be the baseline.
->>>>>>> ba73ede25d607dd098329099fe833cd3c88e8500
 
 ## Progress
 
-<<<<<<< HEAD
-- Data cleaning pipeline for CICIDS2017
-- Autoencoder for anomaly detection
-- scikit-learn gradient boosting baseline classifier
-- Live packet capture with Scapy
-- Alert logging and a FastAPI backend
-- Web dashboard for alerts
-- Charts comparing both models
-=======
 - [x] Project structure
 - [x] Data exploration
-- [ ] Data cleaning
-- [ ] Model training and evaluation
+- [x] Data cleaning
+- [x] Model training
+- [ ] Test set evaluation and charts
 - [ ] Live packet capture
 - [ ] API and dashboard
 
@@ -46,19 +32,16 @@ This project uses a preprocessed Parquet version of CICIDS2017,
 Download it and place the eight `.parquet` files directly in
 `data/raw/`.
 
-| Property               | Value              |
-|------------------------|--------------------|
-| Rows                   | 2,313,810          |
-| Numeric features       | 77                 |
-| Normal (Benign) rows   | 1,977,318 (85.5%)  |
-| Attack rows            | 336,492 (14.5%)    |
-| Attack types           | 14                 |
-| Duplicate rows         | 82,004 (3.5%)      |
-| Missing/infinite values| None               |
+| Property                 | Value             |
+|--------------------------|-------------------|
+| Raw rows                 | 2,313,810         |
+| Rows after cleaning      | 2,199,213         |
+| Numeric features         | 77                |
+| Attack types             | 14                |
+| Missing/infinite values  | None              |
 
 Some attacks, such as Heartbleed, SQL Injection and Infiltration,
 have very few rows, so results for them will not be reliable.
->>>>>>> ba73ede25d607dd098329099fe833cd3c88e8500
 
 ## Architecture
 
@@ -78,19 +61,14 @@ Dashboard
 
 ## Tech Stack
 
-<<<<<<< HEAD
-| Area             | Tools                                     |
-|------------------|-------------------------------------------|
-| Language         | Python                                    |
-| Machine learning | PyTorch, scikit-learn gradient boosting   |
-| Data and charts  | pandas, NumPy, Matplotlib                 |
-| Packet capture   | Scapy                                     |
-| Backend          | FastAPI, Uvicorn                          |
-| Frontend         | HTML, CSS, JavaScript                     |
-=======
-Python, PyTorch, XGBoost, scikit-learn, pandas, Matplotlib, Scapy,
-FastAPI, HTML, CSS, JavaScript
->>>>>>> ba73ede25d607dd098329099fe833cd3c88e8500
+| Area             | Tools                          |
+|------------------|--------------------------------|
+| Language         | Python                         |
+| Machine learning | PyTorch, scikit-learn          |
+| Data and charts  | pandas, NumPy, Matplotlib      |
+| Packet capture   | Scapy                          |
+| Backend          | FastAPI, Uvicorn               |
+| Frontend         | HTML, CSS, JavaScript          |
 
 ## Setup
 
@@ -102,16 +80,23 @@ venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Then open `notebooks/01_explore.ipynb` to explore the data.
+## Usage
+
+```bash
+python src/prepare_data.py     # clean and split the data
+python src/train.py            # train both models
+```
 
 ## Results
 
-| Metric              | Autoencoder | scikit-learn gradient boosting |
-|---------------------|-------------|--------------------------------|
-| Precision           | TBD         | TBD                            |
-| Recall              | TBD         | TBD                            |
-| F1 score            | TBD         | TBD                            |
-| False positive rate | TBD         | TBD                            |
+Test set results will be added after evaluation.
+
+| Metric              | Autoencoder | Gradient boosting |
+|---------------------|-------------|-------------------|
+| Precision           | TBD         | TBD               |
+| Recall              | TBD         | TBD               |
+| F1 score            | TBD         | TBD               |
+| False positive rate | TBD         | TBD               |
 
 ## Limitations
 
