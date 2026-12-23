@@ -12,14 +12,14 @@ connections that look like attacks.
 Checking thousands of network connections by hand is not practical.
 This project trains an autoencoder on normal traffic only. When a
 connection is very different from what it learned, the model flags
-it. An XGBoost classifier trained on labeled attacks is used as a
-baseline for comparison.
+it. A scikit-learn gradient boosting classifier trained on labeled
+attacks is used as a baseline for comparison.
 
 ## Planned Features
 
 - Data cleaning pipeline for CICIDS2017
 - Autoencoder for anomaly detection
-- XGBoost baseline classifier
+- scikit-learn gradient boosting baseline classifier
 - Live packet capture with Scapy
 - Alert logging and a FastAPI backend
 - Web dashboard for alerts
@@ -46,7 +46,7 @@ Dashboard
 | Area             | Tools                                     |
 |------------------|-------------------------------------------|
 | Language         | Python                                    |
-| Machine learning | PyTorch, XGBoost, scikit-learn            |
+| Machine learning | PyTorch, scikit-learn gradient boosting   |
 | Data and charts  | pandas, NumPy, Matplotlib                 |
 | Packet capture   | Scapy                                     |
 | Backend          | FastAPI, Uvicorn                          |
@@ -90,12 +90,12 @@ On Windows, run `python src/detect.py` from an administrator terminal.
 
 ## Results
 
-| Metric              | Autoencoder | XGBoost |
-|---------------------|-------------|---------|
-| Precision           | TBD         | TBD     |
-| Recall              | TBD         | TBD     |
-| F1 score            | TBD         | TBD     |
-| False positive rate | TBD         | TBD     |
+| Metric              | Autoencoder | scikit-learn gradient boosting |
+|---------------------|-------------|--------------------------------|
+| Precision           | TBD         | TBD                            |
+| Recall              | TBD         | TBD                            |
+| F1 score            | TBD         | TBD                            |
+| False positive rate | TBD         | TBD                            |
 
 Charts will be added after testing: confusion matrices,
 reconstruction error distribution and feature importance.
