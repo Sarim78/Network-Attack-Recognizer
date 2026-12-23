@@ -1,51 +1,56 @@
 # Network Attack Recognizer
 
-A machine learning system that analyzes network traffic and
-classifies each connection as normal or an attack.
+![Status](https://img.shields.io/badge/Status-In%20Development-007ec6)
+![Built with](https://img.shields.io/badge/Built%20with-Python%20%2B%20PyTorch-4c9a2a)
+![Model](https://img.shields.io/badge/Model-Autoencoder-e05d26)
 
-**Status:** In development
+A machine learning system that analyzes network traffic and flags
+connections that look like attacks.
 
 ## Overview
 
-Networks carry thousands of connections, and checking them by hand
-is not practical. This project trains a model on labeled traffic,
-then applies it to live traffic and raises an alert when a
-connection looks suspicious.
+Checking thousands of network connections by hand is not practical.
+This project trains an autoencoder on normal traffic only. When a
+connection is very different from what it learned, the model flags
+it. An XGBoost classifier trained on labeled attacks is used as a
+baseline for comparison.
 
 ## Planned Features
 
-- Data cleaning and preparation pipeline for CICIDS2017
-- Random forest classifier for normal and attack traffic
+- Data cleaning pipeline for CICIDS2017
+- Autoencoder for anomaly detection
+- XGBoost baseline classifier
 - Live packet capture with Scapy
-- Alert logging
-- REST API built with FastAPI
-- Web dashboard for viewing alerts
+- Alert logging and a FastAPI backend
+- Web dashboard for alerts
+- Charts comparing both models
 
 ## Architecture
 
 ```
 Network traffic
       ↓
-Packet capture (capture.py)
+Packet capture
       ↓
-Feature extraction (features.py)
+Feature extraction
       ↓
-Model prediction (detect.py)
+Autoencoder (reconstruction error above threshold = alert)
       ↓
-API and alert log (api.py)
+API and alert log
       ↓
 Dashboard
 ```
 
 ## Tech Stack
 
-| Area             | Tools                       |
-|------------------|-----------------------------|
-| Language         | Python                      |
-| Machine learning | pandas, NumPy, scikit-learn |
-| Packet capture   | Scapy                       |
-| Backend          | FastAPI, Uvicorn            |
-| Frontend         | HTML, CSS, JavaScript       |
+| Area             | Tools                                     |
+|------------------|-------------------------------------------|
+| Language         | Python                                    |
+| Machine learning | PyTorch, XGBoost, scikit-learn            |
+| Data and charts  | pandas, NumPy, Matplotlib                 |
+| Packet capture   | Scapy                                     |
+| Backend          | FastAPI, Uvicorn                          |
+| Frontend         | HTML, CSS, JavaScript                     |
 
 ## Getting Started
 
@@ -74,8 +79,8 @@ Cybersecurity and place them in `data/raw/`.
 
 ```bash
 python src/prepare_data.py    # clean and split the data
-python src/train.py           # train and save the model
-python src/evaluate.py        # measure performance
+python src/train.py           # train both models
+python src/evaluate.py        # compare performance
 sudo venv/bin/python src/detect.py   # monitor live traffic
 uvicorn src.api:app           # start the API
 ```
@@ -83,24 +88,24 @@ uvicorn src.api:app           # start the API
 Then open `dashboard/index.html` in your browser.
 On Windows, run `python src/detect.py` from an administrator terminal.
 
-## Evaluation
+## Results
 
-Accuracy alone is misleading because most traffic is normal, so the
-model is judged on:
+| Metric              | Autoencoder | XGBoost |
+|---------------------|-------------|---------|
+| Precision           | TBD         | TBD     |
+| Recall              | TBD         | TBD     |
+| F1 score            | TBD         | TBD     |
+| False positive rate | TBD         | TBD     |
 
-| Metric              | Result |
-|---------------------|--------|
-| Precision           | TBD    |
-| Recall              | TBD    |
-| F1 score            | TBD    |
-| False positive rate | TBD    |
+Charts will be added after testing: confusion matrices,
+reconstruction error distribution and feature importance.
 
 ## Limitations
 
-- Trained on recorded lab traffic, so results may differ on other
-  networks
-- May not detect new types of attacks
-- A learning project, not a replacement for a production security tool
+- Unusual but harmless traffic may raise false alarms
+- Attacks that look like normal traffic may be missed
+- Results from lab data may differ on a real network
+- A learning project, not a production security tool
 
 ## Responsible Use
 
@@ -116,4 +121,4 @@ Characterization", ICISSP 2018.
 
 ## License
 
-This project is licensed under the terms in the [LICENSE](LICENSE) file.
+See the [LICENSE](LICENSE) file.
