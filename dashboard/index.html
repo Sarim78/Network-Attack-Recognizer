@@ -10,103 +10,164 @@
   <header class="topbar">
     <div class="title">
       <h1>Network Attack Recognizer</h1>
-      <span class="demo-badge">Demo data</span>
+      <span class="replay-badge">Replay of test data</span>
     </div>
-    <div class="status" id="status" data-state="stopped" role="status">
+    <div class="status" id="status" data-state="stopped" role="status" hidden>
       <span class="status-dot" aria-hidden="true"></span>
       <span id="status-text">Stopped</span>
     </div>
   </header>
 
   <main>
-    <p class="notice">All traffic on this page is randomly generated using documentation IP addresses. It is not real network activity.</p>
-
-    <div class="controls">
-      <button type="button" id="start" class="primary">Start</button>
-      <button type="button" id="stop" disabled>Stop</button>
-      <button type="button" id="clear">Clear</button>
-      <span class="error" id="error" role="alert" hidden></span>
-    </div>
-
-    <section class="cards" aria-label="Summary">
-      <div class="card"><h2>Connections checked</h2><p id="sum-checked">0</p></div>
-      <div class="card"><h2>Alerts</h2><p id="sum-alerts">0</p></div>
-      <div class="card"><h2>Alert rate</h2><p id="sum-rate">0.0%</p></div>
-      <div class="card"><h2>Last alert</h2><p id="sum-last">None</p></div>
+    <section class="panel missing" id="missing">
+      <h2>No results yet</h2>
+      <p>This page needs <code>dashboard/results.js</code> and <code>dashboard/replay.js</code>.
+        Run <code>notebooks/03_colab_run.ipynb</code> in Google Colab, unzip the download into the
+        repository root, then reload this page.</p>
     </section>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Connections per update (last 60 updates)</h2>
-        <ul class="legend">
-          <li><span class="key key-normal"></span>Normal</li>
-          <li><span class="key key-flagged"></span>Flagged</li>
-        </ul>
-      </div>
-      <div class="chart-wrap">
-        <canvas id="chart" role="img" aria-label="Line chart of normal and flagged connections over time"></canvas>
-        <div class="tooltip" id="tooltip" hidden></div>
-        <p class="chart-empty" id="chart-empty">Press Start to begin monitoring.</p>
-      </div>
-    </section>
+    <div class="content" id="content" hidden>
+      <p class="notice" id="notice"></p>
 
-    <div class="layout">
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Alerts</h2>
-          <div class="filters">
-            <label>Severity
-              <select id="severity">
-                <option value="all">All</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
-              </select>
-            </label>
-            <label>Rows
-              <select id="limit">
-                <option value="25">25</option>
-                <option value="50">50</option>
-                <option value="100">100</option>
-              </select>
-            </label>
-            <label class="search">Search
-              <input type="search" id="search" placeholder="IP, port or protocol" autocomplete="off">
-            </label>
-          </div>
-        </div>
+      <div class="controls">
+        <button type="button" id="start" class="primary">Start</button>
+        <button type="button" id="stop" disabled>Pause</button>
+        <button type="button" id="reset">Reset</button>
+        <label>Speed
+          <select id="speed">
+            <option value="5">5 flows/s</option>
+            <option value="20" selected>20 flows/s</option>
+            <option value="100">100 flows/s</option>
+          </select>
+        </label>
+      </div>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Source</th>
-                <th scope="col">Destination</th>
-                <th scope="col" class="num">Port</th>
-                <th scope="col">Protocol</th>
-                <th scope="col" class="num">Score</th>
-                <th scope="col">Severity</th>
-              </tr>
-            </thead>
-            <tbody id="rows"></tbody>
-          </table>
-        </div>
-        <p class="empty" id="table-empty">No alerts yet.</p>
-        <p class="table-note" id="table-note"></p>
+      <section class="cards" aria-label="Replay summary">
+        <div class="card"><h2>Flows replayed</h2><p id="sum-checked">0</p><small id="sum-checked-note"></small></div>
+        <div class="card"><h2>Attacks among them</h2><p id="sum-attacks">0</p><small>By the true label</small></div>
+        <div class="card"><h2>Autoencoder alerts</h2><p id="sum-ae">0</p><small id="sum-ae-note"></small></div>
+        <div class="card"><h2>Gradient boosting alerts</h2><p id="sum-gb">0</p><small id="sum-gb-note"></small></div>
       </section>
 
-      <aside class="panel details" id="details">
+      <section class="panel">
         <div class="panel-head">
-          <h2>Alert details</h2>
-          <button type="button" id="close-details" hidden>Close</button>
+          <h2>Per update, one update a second (last 60)</h2>
+          <ul class="legend">
+            <li><span class="key key-attack"></span>Actual attacks</li>
+            <li><span class="key key-ae"></span>Autoencoder alerts</li>
+            <li><span class="key key-gb"></span>Gradient boosting alerts</li>
+          </ul>
         </div>
-        <p class="empty" id="details-empty">Click an alert to see its details.</p>
-        <dl id="details-list" hidden></dl>
-      </aside>
+        <div class="chart-wrap">
+          <canvas id="chart" role="img" aria-label="Line chart of actual attacks and each model's alerts during the replay"></canvas>
+          <div class="tooltip" id="tooltip" hidden></div>
+          <p class="chart-empty" id="chart-empty">Press Start to begin the replay.</p>
+        </div>
+      </section>
+
+      <div class="layout">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Replayed flows</h2>
+            <div class="filters">
+              <label>Show
+                <select id="filter">
+                  <option value="notable">Attacks and alerts</option>
+                  <option value="all">All flows</option>
+                  <option value="ae">Autoencoder alerts</option>
+                  <option value="gb">Gradient boosting alerts</option>
+                  <option value="missed">Attacks a model missed</option>
+                  <option value="false">False alarms</option>
+                </select>
+              </label>
+              <label>Rows
+                <select id="limit">
+                  <option value="25">25</option>
+                  <option value="50">50</option>
+                  <option value="100">100</option>
+                </select>
+              </label>
+              <label class="search">Search
+                <input type="search" id="search" placeholder="Label or protocol" autocomplete="off">
+              </label>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" class="num">Flow</th>
+                  <th scope="col">True label</th>
+                  <th scope="col">Protocol</th>
+                  <th scope="col" class="num">AE error</th>
+                  <th scope="col">Autoencoder</th>
+                  <th scope="col" class="num">GB probability</th>
+                  <th scope="col">Gradient boosting</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="table-empty">No flows replayed yet.</p>
+          <p class="table-note" id="table-note"></p>
+        </section>
+
+        <aside class="panel details" id="details">
+          <div class="panel-head">
+            <h2>Flow details</h2>
+            <button type="button" id="close-details" hidden>Close</button>
+          </div>
+          <p class="empty" id="details-empty">Click a flow to see its details.</p>
+          <dl id="details-list" hidden></dl>
+        </aside>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Results on the full test set</h2></div>
+        <p class="notice" id="results-note"></p>
+        <div class="cards model-facts">
+          <div class="card"><h2>Autoencoder trainable parameters</h2><p id="parameters"></p></div>
+          <div class="card"><h2>Alert threshold</h2><p id="threshold"></p></div>
+          <div class="card"><h2>Test flows</h2><p id="test-rows"></p></div>
+          <div class="card"><h2>Attacks in the test set</h2><p id="test-attacks"></p></div>
+        </div>
+        <div class="table-scroll">
+          <table class="plain">
+            <thead><tr><th scope="col">Metric</th><th scope="col" class="num">Autoencoder</th><th scope="col" class="num">Gradient boosting</th></tr></thead>
+            <tbody id="metrics"></tbody>
+          </table>
+        </div>
+        <h2 class="sub">Recall per attack type</h2>
+        <div class="table-scroll">
+          <table class="plain">
+            <thead><tr><th scope="col">Attack type</th><th scope="col" class="num">Test flows</th><th scope="col" class="num">Autoencoder</th><th scope="col" class="num">Gradient boosting</th></tr></thead>
+            <tbody id="per-attack"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel charts">
+        <div class="panel-head"><h2>Charts</h2></div>
+        <figure>
+          <img src="../assets/confusion_matrices.png" alt="Confusion matrices for both models">
+          <figcaption>Confusion matrices</figcaption>
+        </figure>
+        <figure>
+          <img src="../assets/autoencoder_errors.png" alt="Autoencoder reconstruction error for benign and attack flows">
+          <figcaption>Autoencoder reconstruction error</figcaption>
+        </figure>
+        <figure>
+          <img src="../assets/feature_importance.png" alt="Permutation feature importance for gradient boosting">
+          <figcaption>Gradient boosting feature importance</figcaption>
+        </figure>
+      </section>
     </div>
   </main>
 
+  <!-- results.js and replay.js are written by notebooks/03_colab_run.ipynb -->
+  <script src="results.js"></script>
+  <script src="replay.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

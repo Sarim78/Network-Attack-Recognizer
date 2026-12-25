@@ -3,132 +3,106 @@
 (function () {
   const TICK_MS = 1000;
   const CHART_POINTS = 60;
-  const MAX_STORED_ALERTS = 500;
-  const ALERT_THRESHOLD = 0.7;
+  const BENIGN = "Benign";
 
-  /* ---------- Data source ----------
-   * getConnections() is the only function that produces traffic. It resolves to
-   * the connections checked since the previous call:
-   *   [{ id, time (ms), source, destination, port, protocol, score (0 to 1) }]
-   *
-   * To use FastAPI later, replace the body with something like:
-   *   const response = await fetch("http://127.0.0.1:8000/connections");
-   *   if (!response.ok) throw new Error("HTTP " + response.status);
-   *   return response.json();
-   * The API must allow this page's origin (CORS). A page opened from disk has
-   * the origin "null", so serving the dashboard from FastAPI is the simpler way.
+  /* Both globals come from files written by notebooks/03_colab_run.ipynb:
+   *   results.js  window.RESULTS  metrics measured on the full test set
+   *   replay.js   window.REPLAY   a random sample of test flows with both
+   *                               models' predictions and the true label
+   * The sample is in random order. The dataset has no IPs or timestamps.
    */
-  let nextId = 1;
-
-  async function getConnections() {
-    const pick = (list) => list[Math.floor(Math.random() * list.length)];
-    const host = (prefix) => prefix + (1 + Math.floor(Math.random() * 254));
-    const services = [
-      [443, "TCP"], [443, "TCP"], [80, "TCP"], [53, "UDP"], [22, "TCP"],
-      [21, "TCP"], [3389, "TCP"], [123, "UDP"], [8080, "TCP"]
-    ];
-
-    const count = 8 + Math.floor(Math.random() * 18);
-    return Array.from({ length: count }, () => {
-      const [port, protocol] = pick(services);
-      const suspicious = Math.random() < 0.06;
-      const score = suspicious
-        ? ALERT_THRESHOLD + Math.random() * (1 - ALERT_THRESHOLD)
-        : Math.random() * (ALERT_THRESHOLD - 0.05);
-      return {
-        id: nextId++,
-        time: Date.now(),
-        source: host(pick(["198.51.100.", "203.0.113."])),
-        destination: host("192.0.2."),
-        port,
-        protocol,
-        score
-      };
-    });
-  }
-
-  /* ---------- State ---------- */
-  const emptyState = () => ({ checked: 0, alertCount: 0, lastAlert: null, alerts: [], history: [] });
-  let state = emptyState();
-  let running = false;
-  let timer = null;
-  let session = 0; // Changes on Start, Stop and Clear so late responses are ignored.
-  let selected = null;
-  let hoverIndex = null;
-  const rowCache = new Map();
+  const RESULTS = window.RESULTS;
+  const FLOWS = window.REPLAY;
 
   const byId = (id) => document.getElementById(id);
+  if (!RESULTS || !Array.isArray(FLOWS) || !FLOWS.length) return; // the "No results yet" panel stays
+
+  byId("missing").hidden = true;
+  byId("content").hidden = false;
+  byId("status").hidden = false;
+
   const el = {
     status: byId("status"), statusText: byId("status-text"),
-    start: byId("start"), stop: byId("stop"), clear: byId("clear"), error: byId("error"),
-    checked: byId("sum-checked"), alerts: byId("sum-alerts"), rate: byId("sum-rate"), last: byId("sum-last"),
+    start: byId("start"), stop: byId("stop"), reset: byId("reset"), speed: byId("speed"),
     canvas: byId("chart"), tooltip: byId("tooltip"), chartEmpty: byId("chart-empty"),
-    severity: byId("severity"), limit: byId("limit"), search: byId("search"),
+    filter: byId("filter"), limit: byId("limit"), search: byId("search"),
     rows: byId("rows"), tableEmpty: byId("table-empty"), tableNote: byId("table-note"),
     details: byId("details"), detailsEmpty: byId("details-empty"),
     detailsList: byId("details-list"), closeDetails: byId("close-details")
   };
 
   /* ---------- Helpers ---------- */
-  const severityOf = (score) => (score >= 0.9 ? "High" : score >= 0.8 ? "Medium" : "Low");
-  const formatTime = (ms) => new Date(ms).toLocaleTimeString([], { hour12: false });
+  const count = (value) => value.toLocaleString("en-US");
+  const percent = (share) => (share * 100).toFixed(2) + "%";
+  const error = (value) => Number(value.toPrecision(3)).toString();
+  const isAttack = (flow) => flow.label !== BENIGN;
+  const verdict = (alert) => (alert ? "Alert" : "No alert");
 
-  /* ---------- Monitoring ---------- */
-  async function tick(current) {
-    try {
-      const connections = await getConnections();
-      if (current !== session) return;
-      ingest(connections);
-      el.error.hidden = true;
-      render();
-    } catch (error) {
-      if (current !== session) return;
-      console.warn("Could not load traffic:", error);
-      el.error.textContent = "Could not load traffic data. Retrying.";
-      el.error.hidden = false;
-    }
-    // Schedule the next request only after this one finishes, so none overlap.
-    timer = setTimeout(() => tick(current), TICK_MS);
-  }
+  /* ---------- State ---------- */
+  const emptyState = () => ({
+    position: 0, shown: [], history: [],
+    attacks: 0, ae: 0, gb: 0, aeCaught: 0, gbCaught: 0
+  });
+  let state = emptyState();
+  let timer = null;
+  let selected = null;
+  let hoverIndex = null;
+  const rowCache = new Map();
 
-  function ingest(connections) {
-    let flagged = 0;
-    for (const connection of connections) {
-      state.checked++;
-      if (connection.score < ALERT_THRESHOLD) continue;
-      flagged++;
-      state.alertCount++;
-      state.lastAlert = connection.time;
-      state.alerts.unshift({ ...connection, severity: severityOf(connection.score) });
+  /* ---------- Replay ---------- */
+  function step() {
+    const batch = FLOWS.slice(state.position, state.position + Number(el.speed.value));
+    state.position += batch.length;
+    const point = { end: state.position, attacks: 0, ae: 0, gb: 0 };
+    for (const flow of batch) {
+      const attack = isAttack(flow);
+      if (attack) point.attacks++;
+      if (flow.aeAlert) point.ae++;
+      if (flow.gbAlert) point.gb++;
+      if (attack && flow.aeAlert) state.aeCaught++;
+      if (attack && flow.gbAlert) state.gbCaught++;
+      state.shown.unshift(flow);
     }
-    state.alerts.length = Math.min(state.alerts.length, MAX_STORED_ALERTS);
-    state.history.push({ time: Date.now(), normal: connections.length - flagged, flagged });
+    state.attacks += point.attacks;
+    state.ae += point.ae;
+    state.gb += point.gb;
+    state.history.push(point);
     if (state.history.length > CHART_POINTS) state.history.shift();
-  }
-
-  function setRunning(value) {
-    running = value;
-    session++;
-    clearTimeout(timer);
-    el.status.dataset.state = running ? "running" : "stopped";
-    el.statusText.textContent = running ? "Running" : "Stopped";
-    el.start.disabled = running;
-    el.stop.disabled = !running;
-    el.error.hidden = true;
+    if (state.position >= FLOWS.length) pause();
     render();
-    if (running) tick(session);
   }
 
-  function clearAll() {
+  function setStatus(text, running) {
+    el.status.dataset.state = running ? "running" : "stopped";
+    el.statusText.textContent = text;
+    el.start.disabled = running || state.position >= FLOWS.length;
+    el.stop.disabled = !running;
+  }
+
+  function start() {
+    clearInterval(timer);
+    timer = setInterval(step, TICK_MS);
+    setStatus("Replaying", true);
+    step();
+  }
+
+  function pause() {
+    clearInterval(timer);
+    timer = null;
+    setStatus(state.position >= FLOWS.length ? "Finished" : "Paused", false);
+  }
+
+  function reset() {
+    clearInterval(timer);
+    timer = null;
     state = emptyState();
     selected = null;
     hoverIndex = null;
     rowCache.clear();
     el.rows.replaceChildren();
+    setStatus("Stopped", false);
     showDetails();
-    // Restarting drops any request that began before the clear.
-    if (running) setRunning(true);
-    else render();
+    render();
   }
 
   /* ---------- Rendering ---------- */
@@ -139,55 +113,71 @@
   }
 
   function renderSummary() {
-    el.checked.textContent = state.checked.toLocaleString();
-    el.alerts.textContent = state.alertCount.toLocaleString();
-    const rate = state.checked ? (state.alertCount / state.checked) * 100 : 0;
-    el.rate.textContent = rate.toFixed(1) + "%";
-    el.last.textContent = state.lastAlert ? formatTime(state.lastAlert) : "None";
+    byId("sum-checked").textContent = count(state.position);
+    byId("sum-checked-note").textContent = `of ${count(FLOWS.length)} sampled`;
+    byId("sum-attacks").textContent = count(state.attacks);
+    for (const model of ["ae", "gb"]) {
+      byId("sum-" + model).textContent = count(state[model]);
+      const caught = state[model + "Caught"];
+      byId(`sum-${model}-note`).textContent =
+        `${count(caught)} real, ${count(state[model] - caught)} false`;
+    }
   }
 
-  function matchingAlerts() {
-    const severity = el.severity.value;
+  const FILTERS = {
+    all: () => true,
+    notable: (f) => isAttack(f) || f.aeAlert || f.gbAlert,
+    ae: (f) => f.aeAlert,
+    gb: (f) => f.gbAlert,
+    missed: (f) => isAttack(f) && !(f.aeAlert && f.gbAlert),
+    false: (f) => !isAttack(f) && (f.aeAlert || f.gbAlert)
+  };
+
+  function matchingFlows() {
+    const keep = FILTERS[el.filter.value];
     const query = el.search.value.trim().toLowerCase();
-    return state.alerts.filter((alert) => {
-      if (severity !== "all" && alert.severity !== severity) return false;
-      if (!query) return true;
-      return [alert.source, alert.destination, alert.port, alert.protocol]
-        .some((value) => String(value).toLowerCase().includes(query));
-    });
+    return state.shown.filter((flow) =>
+      keep(flow) && (!query || `${flow.label} ${flow.protocol}`.toLowerCase().includes(query)));
   }
 
-  function createRow(alert) {
+  // A verdict is marked right or wrong against the true label.
+  const verdictClass = (flow, alert) => (alert === isAttack(flow) ? "right" : "wrong");
+
+  function createRow(flow) {
     const row = document.createElement("tr");
     row.tabIndex = 0;
-    row.dataset.id = alert.id;
+    row.dataset.id = flow.id;
     const cells = [
-      ["Time", formatTime(alert.time)],
-      ["Source", alert.source],
-      ["Destination", alert.destination],
-      ["Port", alert.port, "num"],
-      ["Protocol", alert.protocol],
-      ["Score", alert.score.toFixed(2), "num"],
-      ["Severity", alert.severity]
+      ["Flow", flow.id, "num"],
+      ["True label", flow.label],
+      ["Protocol", flow.protocol],
+      ["AE error", error(flow.aeError), "num"],
+      ["Autoencoder", verdict(flow.aeAlert), "", verdictClass(flow, flow.aeAlert)],
+      ["GB probability", flow.gbProbability.toFixed(3), "num"],
+      ["Gradient boosting", verdict(flow.gbAlert), "", verdictClass(flow, flow.gbAlert)]
     ];
-    for (const [label, value, className] of cells) {
+    for (const [label, value, cellClass, textClass] of cells) {
       const cell = document.createElement("td");
       cell.dataset.label = label;
-      if (className) cell.className = className;
+      if (cellClass) cell.className = cellClass;
       const text = document.createElement("span");
       text.textContent = value;
-      if (label === "Severity") text.className = "severity severity-" + alert.severity;
+      if (textClass) {
+        text.className = "verdict " + textClass;
+        text.title = textClass === "right" ? "Matches the true label" : "Does not match the true label";
+        text.textContent = (textClass === "right" ? "✓ " : "✗ ") + value;
+      }
       cell.append(text);
       row.append(cell);
     }
     return row;
   }
 
-  // Existing rows are reused, so focus and clicks survive the live updates.
+  // Existing rows are reused, so focus and clicks survive the replay updates.
   function renderTable() {
-    const matches = matchingAlerts();
+    const matches = matchingFlows();
     const visible = matches.slice(0, Number(el.limit.value));
-    const wanted = new Set(visible.map((alert) => alert.id));
+    const wanted = new Set(visible.map((flow) => flow.id));
 
     for (const [id, row] of rowCache) {
       if (!wanted.has(id)) {
@@ -196,21 +186,21 @@
       }
     }
 
-    visible.forEach((alert, index) => {
-      let row = rowCache.get(alert.id);
+    visible.forEach((flow, index) => {
+      let row = rowCache.get(flow.id);
       if (!row) {
-        row = createRow(alert);
-        rowCache.set(alert.id, row);
+        row = createRow(flow);
+        rowCache.set(flow.id, row);
       }
-      row.setAttribute("aria-selected", String(selected !== null && selected.id === alert.id));
+      row.setAttribute("aria-selected", String(selected === flow));
       if (el.rows.children[index] !== row) el.rows.insertBefore(row, el.rows.children[index] || null);
     });
 
     el.tableEmpty.hidden = visible.length > 0;
-    el.tableEmpty.textContent = state.alerts.length ? "No alerts match the filter or search." : "No alerts yet.";
-    let note = visible.length ? `Showing ${visible.length} of ${matches.length} matching alerts, newest first.` : "";
-    if (state.alertCount > MAX_STORED_ALERTS) note += ` Only the latest ${MAX_STORED_ALERTS} alerts are kept.`;
-    el.tableNote.textContent = note.trim();
+    el.tableEmpty.textContent = state.shown.length ? "No flows match the filter or search." : "No flows replayed yet.";
+    el.tableNote.textContent = visible.length
+      ? `Showing ${count(visible.length)} of ${count(matches.length)} matching flows, latest first.`
+      : "";
   }
 
   function showDetails() {
@@ -223,17 +213,16 @@
     if (!open) return;
 
     const fields = [
-      ["Alert ID", selected.id],
-      ["Time", new Date(selected.time).toLocaleString()],
-      ["Source", selected.source],
-      ["Destination", selected.destination],
-      ["Port", selected.port],
+      ["Flow", selected.id],
+      ["True label", selected.label],
       ["Protocol", selected.protocol],
-      ["Score", selected.score.toFixed(3)],
-      ["Threshold", ALERT_THRESHOLD.toFixed(2)],
-      ["Severity", selected.severity],
-      ["Why flagged", "The anomaly score is at or above the alert threshold."],
-      ["Data", "Demo data, not a real connection."]
+      ["Duration", count(selected.duration) + " µs"],
+      ["Forward packets", count(selected.fwdPackets)],
+      ["Backward packets", count(selected.bwdPackets)],
+      ["Forward bytes", count(selected.fwdBytes)],
+      ["Backward bytes", count(selected.bwdBytes)],
+      ["Autoencoder", `${verdict(selected.aeAlert)} (error ${error(selected.aeError)}, threshold ${error(RESULTS.threshold)})`],
+      ["Gradient boosting", `${verdict(selected.gbAlert)} (attack probability ${selected.gbProbability.toFixed(3)})`]
     ];
     for (const [name, value] of fields) {
       const term = document.createElement("dt");
@@ -247,7 +236,7 @@
   function selectFromEvent(event) {
     const row = event.target.closest("tr");
     if (!row) return;
-    selected = state.alerts.find((alert) => alert.id === Number(row.dataset.id)) || null;
+    selected = state.shown.find((flow) => flow.id === Number(row.dataset.id)) || null;
     showDetails();
     renderTable();
   }
@@ -258,8 +247,44 @@
     renderTable();
   }
 
+  /* ---------- Full test set results ---------- */
+  function addRow(body, values) {
+    const row = document.createElement("tr");
+    values.forEach((value, i) => {
+      const cell = document.createElement("td");
+      cell.dataset.label = body.closest("table").tHead.rows[0].cells[i].textContent;
+      if (i) cell.className = "num";
+      cell.textContent = value;
+      row.append(cell);
+    });
+    body.append(row);
+  }
+
+  function renderResults() {
+    byId("notice").textContent =
+      `A replay of ${count(FLOWS.length)} flows picked at random from the CICIDS2017 test set, with the ` +
+      "predictions both models made for them. It is not live traffic, and the order is not the order of capture.";
+    byId("results-note").textContent =
+      "Measured on every test flow, not only the replayed sample. The test set was not used for training.";
+    byId("parameters").textContent = count(RESULTS.parameters);
+    byId("threshold").textContent = error(RESULTS.threshold);
+    byId("test-rows").textContent = count(RESULTS.testRows);
+    byId("test-attacks").textContent = count(RESULTS.testAttacks);
+
+    const [ae, gb] = RESULTS.models;
+    for (const [name, key] of [["Precision", "precision"], ["Recall", "recall"],
+      ["F1 score", "f1"], ["False positive rate", "falsePositiveRate"]]) {
+      addRow(byId("metrics"), [name, percent(ae[key]), percent(gb[key])]);
+    }
+    for (const attack of RESULTS.perAttack) {
+      addRow(byId("per-attack"),
+        [attack.label, count(attack.rows), percent(attack.autoencoder), percent(attack.gradientBoosting)]);
+    }
+  }
+
   /* ---------- Chart ---------- */
   const PAD = { left: 34, right: 10, top: 10, bottom: 22 };
+  const SERIES = [["attacks", "--attack"], ["ae", "--ae"], ["gb", "--gb"]];
 
   function drawChart() {
     const { canvas } = el;
@@ -278,7 +303,7 @@
 
     const plotWidth = width - PAD.left - PAD.right;
     const plotHeight = height - PAD.top - PAD.bottom;
-    const peak = Math.max(10, ...points.map((p) => Math.max(p.normal, p.flagged)));
+    const peak = Math.max(1, ...points.flatMap((p) => SERIES.map(([key]) => p[key])));
     const max = Math.ceil(peak / 10) * 10;
     // The newest point sits at the right edge.
     const x = (i) => PAD.left + plotWidth * (CHART_POINTS - points.length + i) / (CHART_POINTS - 1);
@@ -304,9 +329,9 @@
     ctx.fillText("latest", width - PAD.right, height - 4);
 
     const hovered = hoverIndex === null ? null : points[hoverIndex];
-    for (const key of ["normal", "flagged"]) {
+    for (const [key, name] of SERIES) {
       if (!points.length) break;
-      ctx.strokeStyle = ctx.fillStyle = color("--" + key);
+      ctx.strokeStyle = ctx.fillStyle = color(name);
       ctx.lineWidth = 2;
       ctx.lineJoin = "round";
       ctx.beginPath();
@@ -327,27 +352,28 @@
       ctx.moveTo(x(hoverIndex), PAD.top);
       ctx.lineTo(x(hoverIndex), PAD.top + plotHeight);
       ctx.stroke();
-      el.tooltip.textContent = `${formatTime(hovered.time)} | Normal: ${hovered.normal} | Flagged: ${hovered.flagged}`;
+      el.tooltip.textContent =
+        `Up to flow ${count(hovered.end)} | Attacks: ${hovered.attacks} | AE: ${hovered.ae} | GB: ${hovered.gb}`;
       const left = x(hoverIndex) - el.tooltip.offsetWidth / 2;
       el.tooltip.style.left = Math.max(0, Math.min(left, width - el.tooltip.offsetWidth)) + "px";
     }
   }
 
   function onChartPointer(event) {
-    const count = state.history.length;
-    if (!count) return;
+    const total = state.history.length;
+    if (!total) return;
     const bounds = el.canvas.getBoundingClientRect();
     const plotWidth = bounds.width - PAD.left - PAD.right;
     const slot = Math.round((event.clientX - bounds.left - PAD.left) / plotWidth * (CHART_POINTS - 1));
-    hoverIndex = Math.max(0, Math.min(count - 1, slot - (CHART_POINTS - count)));
+    hoverIndex = Math.max(0, Math.min(total - 1, slot - (CHART_POINTS - total)));
     drawChart();
   }
 
   /* ---------- Events ---------- */
-  el.start.addEventListener("click", () => setRunning(true));
-  el.stop.addEventListener("click", () => setRunning(false));
-  el.clear.addEventListener("click", clearAll);
-  el.severity.addEventListener("change", renderTable);
+  el.start.addEventListener("click", start);
+  el.stop.addEventListener("click", pause);
+  el.reset.addEventListener("click", reset);
+  el.filter.addEventListener("change", renderTable);
   el.limit.addEventListener("change", renderTable);
   el.search.addEventListener("input", renderTable);
   el.rows.addEventListener("click", selectFromEvent);
@@ -368,5 +394,6 @@
   });
   window.addEventListener("resize", drawChart);
 
+  renderResults();
   render();
 })();
