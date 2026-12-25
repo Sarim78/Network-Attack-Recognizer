@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Network Attack Recognizer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="title">
+      <h1>Network Attack Recognizer</h1>
+      <span class="demo-badge">Demo data</span>
+    </div>
+    <div class="status" id="status" data-state="stopped" role="status">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="status-text">Stopped</span>
+    </div>
+  </header>
+
+  <main>
+    <p class="notice">All traffic on this page is randomly generated using documentation IP addresses. It is not real network activity.</p>
+
+    <div class="controls">
+      <button type="button" id="start" class="primary">Start</button>
+      <button type="button" id="stop" disabled>Stop</button>
+      <button type="button" id="clear">Clear</button>
+      <span class="error" id="error" role="alert" hidden></span>
+    </div>
+
+    <section class="cards" aria-label="Summary">
+      <div class="card"><h2>Connections checked</h2><p id="sum-checked">0</p></div>
+      <div class="card"><h2>Alerts</h2><p id="sum-alerts">0</p></div>
+      <div class="card"><h2>Alert rate</h2><p id="sum-rate">0.0%</p></div>
+      <div class="card"><h2>Last alert</h2><p id="sum-last">None</p></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Connections per update (last 60 updates)</h2>
+        <ul class="legend">
+          <li><span class="key key-normal"></span>Normal</li>
+          <li><span class="key key-flagged"></span>Flagged</li>
+        </ul>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart" role="img" aria-label="Line chart of normal and flagged connections over time"></canvas>
+        <div class="tooltip" id="tooltip" hidden></div>
+        <p class="chart-empty" id="chart-empty">Press Start to begin monitoring.</p>
+      </div>
+    </section>
+
+    <div class="layout">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Alerts</h2>
+          <div class="filters">
+            <label>Severity
+              <select id="severity">
+                <option value="all">All</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </label>
+            <label>Rows
+              <select id="limit">
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </label>
+            <label class="search">Search
+              <input type="search" id="search" placeholder="IP, port or protocol" autocomplete="off">
+            </label>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Source</th>
+                <th scope="col">Destination</th>
+                <th scope="col" class="num">Port</th>
+                <th scope="col">Protocol</th>
+                <th scope="col" class="num">Score</th>
+                <th scope="col">Severity</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="table-empty">No alerts yet.</p>
+        <p class="table-note" id="table-note"></p>
+      </section>
+
+      <aside class="panel details" id="details">
+        <div class="panel-head">
+          <h2>Alert details</h2>
+          <button type="button" id="close-details" hidden>Close</button>
+        </div>
+        <p class="empty" id="details-empty">Click an alert to see its details.</p>
+        <dl id="details-list" hidden></dl>
+      </aside>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
