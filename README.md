@@ -16,6 +16,10 @@ connection is very different from what it learned, the model flags
 it. A scikit-learn gradient boosting classifier trained on labeled
 attacks is used as a baseline for comparison.
 
+**Note:** live packet capture, live detection and the API are not
+working or tested yet. The results below come from the CICIDS2017
+test set, not from live traffic.
+
 ## Dataset
 
 This project uses a preprocessed Parquet version of CICIDS2017,
