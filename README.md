@@ -3,6 +3,7 @@
 ![Status](https://img.shields.io/badge/Status-In%20Development-007ec6)
 ![Built with](https://img.shields.io/badge/Built%20with-Python%20%2B%20PyTorch-4c9a2a)
 ![Model](https://img.shields.io/badge/Model-Autoencoder-e05d26)
+![Parameters](https://img.shields.io/badge/Parameters-15%2C261-e05d26)
 
 A machine learning system that analyzes network traffic and flags
 connections that look like attacks.
