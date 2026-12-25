@@ -1,0 +1,98 @@
+# Features used by the live models, in model input order.
+#
+# Names match the columns of the CICIDS2017 Parquet files. src/features.py
+# computes them the way the CICFlowMeter version behind that dataset did.
+#
+# A "flow" is one connection, keyed by the two addresses, two ports and the
+# protocol. The sender of its first packet is "forward"; the other side is
+# "backward". Only IPv4 TCP and UDP are read.
+#
+# "Payload" means TCP or UDP data only: no Ethernet, IP, TCP or UDP headers
+# and no Ethernet padding. Times are microseconds. Standard deviations are
+# sample standard deviations (n - 1), and 0 when there is only one value.
+
+flow:
+  # A packet arriving more than this long after the flow's FIRST packet ends
+  # the flow and starts a new one.
+  timeout_us: 120000000
+  # Other rules, fixed in code:
+  #   - a FIN ends a TCP flow, unless it is the flow's first packet
+  #   - RST does not end a flow
+  #   - a flow that ends by timeout or end of capture is dropped if it
+  #     holds only one packet
+
+features:
+  - name: Protocol
+    unit: IANA protocol number
+    definition: 6 for TCP, 17 for UDP.
+  - name: Flow Duration
+    unit: microseconds
+    definition: Time of the last packet minus time of the first.
+  - name: Total Fwd Packets
+    unit: packets
+    definition: Packets sent forward.
+  - name: Total Backward Packets
+    unit: packets
+    definition: Packets sent backward.
+  - name: Fwd Packets Length Total
+    unit: bytes
+    definition: Sum of forward payload lengths.
+  - name: Bwd Packets Length Total
+    unit: bytes
+    definition: Sum of backward payload lengths.
+  - name: Fwd Packet Length Max
+    unit: bytes
+    definition: Largest forward payload.
+  - name: Fwd Packet Length Min
+    unit: bytes
+    definition: Smallest forward payload.
+  - name: Fwd Packet Length Mean
+    unit: bytes
+    definition: Average forward payload.
+  - name: Bwd Packet Length Max
+    unit: bytes
+    definition: Largest backward payload, 0 with no backward packets.
+  - name: Bwd Packet Length Min
+    unit: bytes
+    definition: Smallest backward payload, 0 with no backward packets.
+  - name: Bwd Packet Length Mean
+    unit: bytes
+    definition: Average backward payload, 0 with no backward packets.
+  - name: Flow IAT Mean
+    unit: microseconds
+    definition: Average gap between consecutive packets, either direction.
+  - name: Flow IAT Std
+    unit: microseconds
+    definition: Standard deviation of those gaps.
+  - name: Flow IAT Max
+    unit: microseconds
+    definition: Longest of those gaps.
+  - name: Flow IAT Min
+    unit: microseconds
+    definition: Shortest of those gaps.
+  - name: Fwd IAT Total
+    unit: microseconds
+    definition: Sum of gaps between forward packets, 0 with fewer than two.
+  - name: Fwd IAT Mean
+    unit: microseconds
+    definition: Average gap between forward packets, 0 with fewer than two.
+  - name: Bwd IAT Total
+    unit: microseconds
+    definition: Sum of gaps between backward packets, 0 with fewer than two.
+  - name: Bwd IAT Mean
+    unit: microseconds
+    definition: Average gap between backward packets, 0 with fewer than two.
+  - name: Init Fwd Win Bytes
+    unit: bytes (unscaled TCP window field)
+    definition: Window of the first packet. -1 for UDP.
+  - name: Init Bwd Win Bytes
+    unit: bytes (unscaled TCP window field)
+    definition: >-
+      Despite the name, the window of the LAST backward packet, as
+      CICFlowMeter computed it. -1 for UDP or with no backward packets.
+  - name: Fwd Packets/s
+    unit: packets per second
+    definition: Forward packets divided by flow duration, 0 if duration is 0.
+  - name: Bwd Packets/s
+    unit: packets per second
+    definition: Backward packets divided by flow duration, 0 if duration is 0.

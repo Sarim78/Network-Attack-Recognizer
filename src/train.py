@@ -3,8 +3,12 @@ Train the autoencoder and the gradient boosting baseline.
 
 Run from the project root:  python src/train.py
 The test set is left alone here; evaluate.py uses it later.
+
+With --live, train on the output of prepare_data.py --live and save to
+models/live/, leaving the full models as they are.
 """
 
+import argparse
 import copy
 from pathlib import Path
 
@@ -46,9 +50,9 @@ class Autoencoder(nn.Module):
         return self.net(x)
 
 
-def load(name):
+def load(name, directory=PROCESSED_DIR):
     """Return the features and labels of one processed split."""
-    data = pd.read_parquet(PROCESSED_DIR / f"{name}.parquet")
+    data = pd.read_parquet(directory / f"{name}.parquet")
     labels = data.pop(LABEL)
     return data.astype("float32"), labels
 
@@ -128,16 +132,18 @@ def report(name, predicted, labels):
         print(f"    {label:28s} {caught:6d} of {count:6d}")
 
 
-def main():
+def main(live=False):
+    processed_dir = PROCESSED_DIR / "live" if live else PROCESSED_DIR
+    models_dir = MODELS_DIR / "live" if live else MODELS_DIR
     torch.manual_seed(SEED)
     torch.use_deterministic_algorithms(True)
-    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    models_dir.mkdir(parents=True, exist_ok=True)
 
-    val_x, val_labels = load("val")
+    val_x, val_labels = load("val", processed_dir)
 
     # Autoencoder: Benign traffic only.
-    benign_train = to_tensor(load("train_benign")[0])
-    benign_val = to_tensor(load("val_benign")[0])
+    benign_train = to_tensor(load("train_benign", processed_dir)[0])
+    benign_val = to_tensor(load("val_benign", processed_dir)[0])
     autoencoder = train_autoencoder(benign_train, benign_val)
 
     threshold = float(
@@ -153,15 +159,15 @@ def main():
             "clip": CLIP,
             "threshold": threshold,
         },
-        MODELS_DIR / "autoencoder.pt",
+        models_dir / "autoencoder.pt",
     )
     print(f"Alert threshold: {threshold:.6f}")
     del benign_train, benign_val
 
     # Baseline: Benign against attack, on the full training set.
-    train_x, train_labels = load("train")
+    train_x, train_labels = load("train", processed_dir)
     baseline = train_baseline(train_x, train_labels != BENIGN)
-    joblib.dump(baseline, MODELS_DIR / "baseline.joblib")
+    joblib.dump(baseline, models_dir / "baseline.joblib")
     print(f"Gradient boosting iterations: {baseline.n_iter_}")
 
     errors = reconstruction_errors(autoencoder, to_tensor(val_x))
@@ -170,4 +176,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Train both models.")
+    parser.add_argument("--live", action="store_true",
+                        help="train the live models")
+    main(parser.parse_args().live)

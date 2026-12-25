@@ -2,8 +2,12 @@
 Clean the raw traffic data, split it and scale it.
 
 Run from the project root:  python src/prepare_data.py
+
+With --live, keep only the features in config.yaml and write to
+data/processed/live/ and models/live/ instead.
 """
 
+import argparse
 import json
 from pathlib import Path
 
@@ -62,9 +66,17 @@ def scale(data, scaler, features):
     return scaled
 
 
-def main():
+def main(live=False):
     df = clean(load_raw())
     features = [column for column in df.columns if column != LABEL]
+    processed_dir, models_dir = PROCESSED_DIR, MODELS_DIR
+    if live:
+        from features import feature_names
+
+        # Select after cleaning, so the rows and splits match the full run.
+        features = feature_names()
+        df = df[features + [LABEL]]
+        processed_dir, models_dir = PROCESSED_DIR / "live", MODELS_DIR / "live"
     splits = split(df)
 
     # Fit on normal training traffic only, so nothing leaks from
@@ -72,24 +84,27 @@ def main():
     train = splits["train"]
     scaler = StandardScaler().fit(train.loc[train[LABEL] == BENIGN, features])
 
-    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    models_dir.mkdir(parents=True, exist_ok=True)
 
     for name, data in splits.items():
         scaled = scale(data, scaler, features)
-        scaled.to_parquet(PROCESSED_DIR / f"{name}.parquet", index=False)
+        scaled.to_parquet(processed_dir / f"{name}.parquet", index=False)
         if name != "test":
             benign = scaled[scaled[LABEL] == BENIGN]
             benign.to_parquet(
-                PROCESSED_DIR / f"{name}_benign.parquet", index=False
+                processed_dir / f"{name}_benign.parquet", index=False
             )
 
-    joblib.dump(scaler, MODELS_DIR / "scaler.joblib")
-    (MODELS_DIR / "feature_columns.json").write_text(
+    joblib.dump(scaler, models_dir / "scaler.joblib")
+    (models_dir / "feature_columns.json").write_text(
         json.dumps(features, indent=2)
     )
     print(f"Saved {len(df):,} rows with {len(features)} features")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Clean, split and scale.")
+    parser.add_argument("--live", action="store_true",
+                        help="prepare the data for the live models")
+    main(parser.parse_args().live)
